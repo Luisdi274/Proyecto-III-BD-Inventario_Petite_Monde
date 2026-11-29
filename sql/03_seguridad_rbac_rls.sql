@@ -40,6 +40,30 @@ BEGIN
 
 END $$
 
+/*ESTE BLOQUE AHORA COMO TAL SI ES DE LA CREACIÓN DE ROLES,osea el RBAC
+*/
+
+--primero creamos roles
+
+CREATE ROLE db_admin;  
+--este es el que tiene todos los permisos posibles, es admin de la BD
+CREATE ROLE inventory_manager;
+--gerente operativo de sucursal
+
+CREATE ROLE auditor;
+--este solo mira datos, no los puede modificar
+
+
+--ahora al usuario actual le damos permiso para poder cambiar entre estos 3 roles para verificar su funcionamiento
+GRANT db_admin, inventory_manager, auditor TO CURRENT_USER;
+
+
+/* ESTA SIGUIENTE PARTE ES PARA APLICAR EL PRINCIPIO DE MÍNIMO PRIVILEGIO
+basicamente aqui en este momento quitamos todos los permisos de momento en tablas y funciones sobre esquema*/
+
+REVOKE ALL ON SCHEMA PETIT_MONDE FROM public;
+
+
 
 
 
