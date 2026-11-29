@@ -1,6 +1,6 @@
 SET search_path TO PETIT_MONDE,public;
 
-INSERT INTO categoria(nombre, descripcion) VALUES
+INSERT INTO categoria(nombre_categoria, descripcion) VALUES
 ('Electronica','Equipos de cómputo, monitores y periféricos tecnológicos'),
 ('Muebles', 'Mobiliario ergonómico y equipamiento de oficina'),             
 ('Accesorios', 'Cables, adaptadores y complementos de escritorio');
