@@ -16,18 +16,18 @@ almacenar ahi los productos*/
 
 CREATE TABLE subcategorias(
     id_subcategoria SERIAL PRIMARY KEY,
-    nombre_subcategoria VARCHAR(110) NOT NULL UNIQUE,
-    id_categoria INT
+    nombre_subcategoria VARCHAR(110) NOT NULL,
+    id_categoria INT NOT NULL,
     --se pone esto, porque una subcategoria debe referencia una categoria
     CONSTRAINT fk_subcategoria FOREIGN KEY(id_categoria) REFERENCES categoria(id_categoria) ON UPDATE CASCADE ON DELETE RESTRICT,
     --en caso de que se actualice el id del padre se hace en cascada, pero no se pueden borrar categorias que tengan hijos
-    CONSTRAINT criterio_unicidad__nombre_subcategoria UNIQUE (id_categoria,nombre_categoria)
+    CONSTRAINT criterio_unicidad_nombre_subcategoria UNIQUE (id_categoria,nombre_subcategoria)
     -- esta restriccion permite que una subcategoria se pueda repetir en distintas categorias, pero no en la misma. Por eso es fk compuesta
 );
 
 CREATE TABLE proveedores(
     id_proveedor SERIAL PRIMARY KEY,
-    nombre_proveedor NOT NULL UNIQUE,
+    nombre_proveedor VARCHAR(150) NOT NULL UNIQUE,
     contacto_nombre_para_proveedor VARCHAR(120) NOT NULL,
     --es a la persona principal a la que se contacta para hablar con proveedor
     telefono_proveedor VARCHAR(35) NOT NULL,
@@ -79,7 +79,7 @@ CREATE TABLE inventario_en_almacen(
     stock_actual INT NOT NULL DEFAULT 0 CHECK(stock_actual>=0),
     
     --una variable por si acaso para controlar el stock_minimo que debería haber
-    stock_minimo INT NOT NULL DEFAULT 4 CHECK(stock_minimo >=0)
+    stock_minimo INT NOT NULL DEFAULT 4 CHECK(stock_minimo >=0),
     --el enunciado menciona que la meta de inventario debe ser stock_optimo - stock_actual
     stock_optimo INT NOT NULL DEFAULT 20 CHECK (stock_optimo>=stock_minimo),
     ultimo_cambio_en_stock TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -118,7 +118,7 @@ CREATE TABLE detalle_ventas(
     id_producto INT NOT NULL,
     cantidad INT NOT NULL CHECK (cantidad >0),
     --no se pueden ventas de 0 o negativas
-    precio_unitario NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (total_venta>=0),
+    precio_unitario NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (precio_unitario>=0),
     --ahora vamos a tener una columna calculada automáticamente para no tener inconsistencias
 
     subtotal NUMERIC(14,2) GENERATED ALWAYS AS (cantidad*precio_unitario) STORED,
@@ -126,7 +126,7 @@ CREATE TABLE detalle_ventas(
     CONSTRAINT fk_detalle_de_venta FOREIGN KEY (id_venta)
     REFERENCES ventas(id_venta) ON UPDATE CASCADE ON DELETE CASCADE,
 
-    CONSTRAINT fk_detalle_producto FOREIGN KEY(id_producto) REFERENCES productos(id_producto) ON UPDATE CASCADE RESTRICT 
+    CONSTRAINT fk_detalle_producto FOREIGN KEY(id_producto) REFERENCES productos(id_producto) ON UPDATE CASCADE ON DELETE RESTRICT 
 
 );
 
