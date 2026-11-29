@@ -8,7 +8,7 @@ BEGIN
 
     --para comprobar que existe el rol de "db_admin" en catalogo interno de sistema
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname= 'db_admin') THEN
-        REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA PETIT MONDE FROM db_admin;
+        REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA PETIT_MONDE FROM db_admin;
         REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA PETIT_MONDE FROM db_admin;
         REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA PETIT_MONDE FROM db_admin;
         REVOKE ALL PRIVILEGES ON SCHEMA PETIT_MONDE FROM db_admin;
@@ -38,7 +38,7 @@ BEGIN
         DROP ROLE auditor;
     END IF;
 
-END $$
+END $$;
 
 /*ESTE BLOQUE AHORA COMO TAL SI ES DE LA CREACIÓN DE ROLES,osea el RBAC
 */
@@ -96,6 +96,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA PETIT_MONDE TO inventory_manager;
 -- Permiso para ejecutar las funciones/procedimientos almacenados (ventas, transferencias y reportes):
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA PETIT_MONDE TO inventory_manager;
 
+ALTER DEFAULT PRIVILEGES IN SCHEMA PETIT_MONDE GRANT EXECUTE ON FUNCTIONS TO inventory_manager, db_admin;
+
+
 -- y ahora este bloque es para los permisos del último rol (auditor)
 GRANT USAGE ON SCHEMA PETIT_MONDE TO auditor; -- Puede entrar al esquema.
 GRANT SELECT ON ALL TABLES IN SCHEMA PETIT_MONDE TO auditor;
@@ -115,3 +118,30 @@ ALTER TABLE inventario_en_almacen FORCE ROW LEVEL SECURITY;
 --al forzar, hacemos que el que cree la tabla o su dueño tambien se le aplique el RLS. Para mantener estricto el proceso.
 
 
+--quitar política en 'inventario_en_almacen' en caso de que ya exista
+DROP POLICY IF EXISTS politica_inventario_por_almacen ON inventario_en_almacen;
+
+--ahora si creamos esa política
+CREATE POLICY politica_inventario_por_almacen ON inventario_en_almacen FOR ALL USING(
+    pg_has_role(current_user,'db_admin','member') 
+    OR pg_has_role(current_user,'auditor','member')
+    --el using es para condicion de leer o modificar filas existentes, en caso de que usuario sea db_admin o auditor, entonces es TRUE
+    OR(
+        pg_has_role(current_user, 'inventory_manager', 'member')
+        AND( 
+            NULLIF(current_setting('app.almacen_id',true),'') IS NULL 
+            OR id_almacen = NULLIF(current_setting('app.almacen_id',true),'')::INT
+        )
+    )
+)
+WITH CHECK (
+    --srive para usar de condicion de insertar o guardar cambios
+    pg_has_role(current_user, 'db_admin', 'member')
+    OR (
+        pg_has_role(current_user, 'inventory_manager','member')
+        AND(
+            NULLIF(current_setting('app.almacen_id', true),'') IS NULL
+        OR id_almacen= NULLIF(current_setting('app.almacen_id',true),'')::INT
+        )
+    )
+);
