@@ -69,6 +69,49 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA PETIT_MONDE FROM public;
 
 
 
+/*AHORA ESTE BLOQUE DE ASIGNACIÓN DE PERMISOS GRANULARES*/
 
+GRANT ALL PRIVILEGES ON SCHEMA PETIT_MONDE TO db_admin;                  
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA PETIT_MONDE TO db_admin;     
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA PETIT_MONDE TO db_admin;  
+GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA PETIT_MONDE TO db_admin;  
+--todo ese bloque es para el rol de db_admin
+
+--el siguiente bloque es para permisos del rol de inventory_manager
+GRANT USAGE ON SCHEMA PETIT_MONDE TO inventory_manager;  --permiso para uso
+
+--EN TABLAS RELACIONADAS A CATALOGO E INFO DE PRODUCTOS SOLO PUEDE LEER
+GRANT SELECT ON categoria, subcategorias, proveedores, almacenes, productos TO inventory_manager;
+
+GRANT SELECT, INSERT, UPDATE ON inventario_en_almacen, ventas, detalle_ventas, transferencias, movimientos_en_inventario TO inventory_manager;
+--damos persmiso para todo excepto borrar
+
+
+--al inventory manager le damos permiso de leer e insertar para los reportes, sino no salen bien
+GRANT SELECT, INSERT ON auditoria_reportes TO inventory_manager;
+
+-- Permiso sobre secuencias, sirve para generar id automáticamente
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA PETIT_MONDE TO inventory_manager;
+
+-- Permiso para ejecutar las funciones/procedimientos almacenados (ventas, transferencias y reportes):
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA PETIT_MONDE TO inventory_manager;
+
+-- y ahora este bloque es para los permisos del último rol (auditor)
+GRANT USAGE ON SCHEMA PETIT_MONDE TO auditor; -- Puede entrar al esquema.
+GRANT SELECT ON ALL TABLES IN SCHEMA PETIT_MONDE TO auditor;
+
+
+
+
+/*ESTA ULTIMA PARTE ES PARA APLICAR LA SEGURIDAD A NIVEL DE FILA
+esto sirve para que cada se filtren las filas especificas de alguna tabla puede ser cambiada o visata por cada rol, por lo mismo es seguridad.
+*/
+
+ALTER TABLE inventario_en_almacen ENABLE ROW LEVEL SECURITY;
+--RLS en esta tabla
+
+
+ALTER TABLE inventario_en_almacen FORCE ROW LEVEL SECURITY;
+--al forzar, hacemos que el que cree la tabla o su dueño tambien se le aplique el RLS. Para mantener estricto el proceso.
 
 
