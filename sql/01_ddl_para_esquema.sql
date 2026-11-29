@@ -196,3 +196,9 @@ CREATE INDEX idx_mov_fecha_prod ON movimientos_en_inventario(fecha_movimiento,id
 
 CREATE INDEX idx_movimiento_almacen ON movimientos_en_inventario(id_almacen);
 --acelera auditoría por sede
+
+
+
+
+
+

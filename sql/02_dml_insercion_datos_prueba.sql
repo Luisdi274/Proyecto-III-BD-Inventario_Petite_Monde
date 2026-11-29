@@ -5,7 +5,7 @@ INSERT INTO categoria(nombre_categoria, descripcion) VALUES
 ('Muebles', 'Mobiliario ergonómico y equipamiento de oficina'),             
 ('Accesorios', 'Cables, adaptadores y complementos de escritorio');
 
-INSERT INTO subcategorias(id_categoria) VALUES
+INSERT INTO subcategorias(id_categoria,nombre_subcategoria) VALUES
 (1,'Monitores'),
 (1,'Periféricos'),
 (2,'Oficina'),
