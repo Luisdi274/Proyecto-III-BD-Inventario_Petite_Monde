@@ -70,7 +70,7 @@ CREATE TABLE productos(
 --como producto<-->almacen es una relacion N:M, se debe hacer la tabla intermedia
 
 CREATE TABLE inventario_en_almacen(
-    id_inventario SERIAL primary KEY
+    id_inventario SERIAL primary KEY,
     id_producto INT NOT NULL,
     id_almacen INT NOT NULL,
 
