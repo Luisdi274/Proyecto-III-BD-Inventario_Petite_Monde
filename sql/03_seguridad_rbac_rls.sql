@@ -62,6 +62,10 @@ GRANT db_admin, inventory_manager, auditor TO CURRENT_USER;
 basicamente aqui en este momento quitamos todos los permisos de momento en tablas y funciones sobre esquema*/
 
 REVOKE ALL ON SCHEMA PETIT_MONDE FROM public;
+REVOKE ALL ON ALL TABLES IN SCHEMA PETIT_MONDE FROM public;
+
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA PETIT_MONDE FROM public;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA PETIT_MONDE FROM public;
 
 
 
