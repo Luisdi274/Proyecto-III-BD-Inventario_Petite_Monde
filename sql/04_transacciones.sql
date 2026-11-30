@@ -3,7 +3,7 @@ SET search_path TO PETIT_MONDE, public;
 /*HACEMOS UNA FUNCION TRANSACCIONAL: esta va a recibir el id del almacen, ademas de un array con los IDS de productos y arreglo con cantidades de todos los productso
 Retorna ID de la venta*/
 
-CREATE OR REPLACE FUNCTION checkout_en_venta(
+CREATE OR REPLACE FUNCTION sp_checkout_venta(
     p_id_almacen INT,
     p_productos INT[],
     p_cantidades INT[]
@@ -73,6 +73,10 @@ BEGIN
         RAISE EXCEPTION 'error: el producto buscado % no existe en el almacen %',v_prod,p_id_almacen;
     END IF;
 
+    IF v_stock < v_cant THEN
+        RAISE EXCEPTION 'Error: stock insuficiente del producto % (disponible %,solicitado %)', v_prod, v_stock, v_cant;
+    END IF;
+
     --guardar linea en detalle_ventas
     INSERT INTO detalle_ventas(id_venta,id_producto,cantidad,precio_unitario)
     VALUES(v_id_venta,v_prod,v_cant,v_precio);
@@ -93,9 +97,111 @@ BEGIN
 
     UPDATE ventas SET total_venta= v_total WHERE id_venta=v_id_venta;
 
-    RETURN v_id_venta
+    RETURN v_id_venta;
 END;
 $$;
 
 
 
+CREATE OR REPLACE FUNCTION sp_transferencia_dual(
+    p_id_origen   INT,
+    p_id_destino  INT,
+    p_id_producto INT,
+    p_cantidad    INT
+) RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO PETIT_MONDE, public
+AS $$
+DECLARE
+    v_stock_origen  INT; -- Stock disponible en la bodega que envía la mercancía.
+    v_id_transf     INT; -- ID autoincremental de la transferencia generada.
+BEGIN
+    -- 1. Validamos que ningún parámetro venga nulo.
+    IF p_id_origen IS NULL OR p_id_destino IS NULL OR p_id_producto IS NULL OR p_cantidad IS NULL THEN
+        RAISE EXCEPTION 'Transferencia: ningun parametro puede ser nulo';
+    END IF;
+
+    -- 2. Validamos que la cantidad a trasladar sea positiva.
+    IF p_cantidad <= 0 THEN
+        RAISE EXCEPTION 'Transferencia: la cantidad debe ser mayor a cero';
+    END IF;
+
+    -- 3. Validamos regla de negocio: no se puede transferir de un almacén hacia sí mismo.
+    IF p_id_origen = p_id_destino THEN
+        RAISE EXCEPTION 'Transferencia: el almacen de origen y el de destino no pueden ser el mismo';
+    END IF;
+
+    -- 4. Verificamos que ambos almacenes existan y estén activos (el conteo debe dar 2).
+    IF (SELECT COUNT(*) FROM almacenes
+         WHERE id_almacen IN (p_id_origen, p_id_destino) AND almacen_esta_activo) <> 2 THEN
+        RAISE EXCEPTION 'Transferencia: los dos almacenes deben existir y estar activos';
+    END IF;
+
+    -- 5. Verificamos que el producto exista en el catálogo maestro.
+    IF NOT EXISTS (SELECT 1 FROM productos WHERE id_producto = p_id_producto) THEN
+        RAISE EXCEPTION 'Transferencia: el producto % no existe', p_id_producto;
+    END IF;
+
+    -- 6. Si el producto nunca había estado en el almacén destino, creamos su registro en 0.
+    --    'ON CONFLICT DO NOTHING' evita error si el producto ya existía en esa sede.
+    INSERT INTO inventario_en_almacen(id_producto, id_almacen, stock_actual)
+    VALUES (p_id_producto, p_id_destino, 0)
+    ON CONFLICT (id_producto, id_almacen) DO NOTHING;
+
+    -- 7. Bloqueamos ambas filas de inventario (origen y destino) ordenadas por id_almacen
+    --    para prevenir bloqueos mutuos (deadlocks) entre transacciones simultáneas.
+    PERFORM 1
+       FROM inventario_en_almacen
+      WHERE id_producto = p_id_producto
+        AND id_almacen IN (p_id_origen, p_id_destino)
+      ORDER BY id_almacen
+      FOR UPDATE;
+
+    -- 8. Leemos el inventario actual en la bodega de origen.
+    SELECT stock_actual INTO v_stock_origen
+      FROM inventario_en_almacen
+     WHERE id_producto = p_id_producto AND id_almacen = p_id_origen;
+
+    -- Si el producto ni siquiera está registrado en origen, abortamos.
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Transferencia: el producto % no existe en el almacen de origen %', p_id_producto, p_id_origen;
+    END IF;
+
+    -- Si no hay suficientes unidades para enviar, lanzamos error y se revierte todo.
+    IF v_stock_origen < p_cantidad THEN
+        RAISE EXCEPTION 'Transferencia: stock insuficiente en origen (disponible %, solicitado %)',
+            v_stock_origen, p_cantidad;
+    END IF;
+
+    -- 9. Restamos las unidades en el almacén de origen.
+    UPDATE inventario_en_almacen
+       SET stock_actual = stock_actual - p_cantidad,
+           ultimo_cambio_en_stock = CURRENT_TIMESTAMP
+     WHERE id_producto = p_id_producto AND id_almacen = p_id_origen;
+
+    -- 10. Sumamos exactamente las mismas unidades en el almacén de destino.
+    UPDATE inventario_en_almacen
+       SET stock_actual = stock_actual + p_cantidad,
+           ultimo_cambio_en_stock = CURRENT_TIMESTAMP
+     WHERE id_producto = p_id_producto AND id_almacen = p_id_destino;
+
+    -- 11. Guardamos el registro oficial de la transferencia y obtenemos su ID.
+    INSERT INTO transferencias(id_almacen_origen, id_almacen_destino, id_producto, cantidad)
+    VALUES (p_id_origen, p_id_destino, p_id_producto, p_cantidad)
+    RETURNING id_transferencia INTO v_id_transf;
+
+    -- 12. Insertamos la doble bitácora en movimientos_en_inventario:
+    --     un asiento de salida en origen y un asiento de entrada en destino.
+    INSERT INTO movimientos_en_inventario
+        (id_producto, id_almacen, tipo_movimiento, cantidad, id_referencia, observaciones)
+    VALUES
+        (p_id_producto, p_id_origen,  'TRANSFERENCIA_SALIDA',  p_cantidad, v_id_transf,
+         'Transferencia #' || v_id_transf || ' hacia almacen ' || p_id_destino),
+        (p_id_producto, p_id_destino, 'TRANSFERENCIA_ENTRADA', p_cantidad, v_id_transf,
+         'Transferencia #' || v_id_transf || ' desde almacen ' || p_id_origen);
+
+    -- Retornamos el ID de la transferencia completada.
+    RETURN v_id_transf;
+END;
+$$;
